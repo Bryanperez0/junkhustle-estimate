@@ -1,0 +1,10 @@
+{
+  "name": "junkhustle-estimate",
+  "private": true,
+  "type": "module",
+  "description": "JunkHustle instant junk removal estimate (ISM 4421 final project)",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "table": "node tests/print-examples.mjs"
+  }
+}
