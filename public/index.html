@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Instant Junk Removal Estimate | JunkHustle Junk Removal</title>
+  <meta name="description" content="Get an instant junk removal price range from a photo. Family-owned, licensed and insured. Serving Palm Beach County, FL." />
+  <meta name="theme-color" content="#011730" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="logo" href="./" aria-label="JunkHustle home">
+        <!-- LOGO PLACEHOLDER: when assets/logo.png arrives, replace this span with
+             <img src="assets/logo.png" alt="JunkHustle Junk Removal" height="40"> -->
+        <span class="logo-text">Junk<span class="logo-accent">Hustle</span></span>
+      </a>
+      <a class="header-call" href="tel:+15618308800" data-tel>Call / Text <strong>(561) 830-8800</strong></a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <h1>Get an instant junk removal price</h1>
+      <p class="tagline">We haul it. You're done.</p>
+      <ul class="trust">
+        <li><span class="stars" aria-hidden="true">★★★★★</span> <strong>5.0</strong> on Google (94 reviews)</li>
+        <li>Family-owned &amp; owner-operated</li>
+        <li>Licensed &amp; insured</li>
+        <li>Open daily 7am–8pm</li>
+      </ul>
+    </div>
+  </section>
+
+  <main class="wrap" id="app">
+    <noscript><p class="alert alert-warn">This estimate tool needs JavaScript. You can always call or text <a href="tel:+15618308800">(561) 830-8800</a> for a quote.</p></noscript>
+
+    <ol class="progress" aria-label="Progress">
+      <li data-step-dot="1" class="active"><span>1</span>Your junk</li>
+      <li data-step-dot="2"><span>2</span>Details</li>
+      <li data-step-dot="3"><span>3</span>Price</li>
+      <li data-step-dot="4"><span>4</span>Book</li>
+    </ol>
+
+    <!-- ============ STEP 1 ============ -->
+    <section class="step" data-step="1" aria-labelledby="s1h">
+      <h2 id="s1h">Step 1 – Show us your junk</h2>
+
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="tab active" id="tabPhotos" aria-selected="true" aria-controls="panelPhotos">Upload photos</button>
+        <button type="button" role="tab" class="tab" id="tabItems" aria-selected="false" aria-controls="panelItems">Pick items</button>
+      </div>
+
+      <div class="card" id="panelPhotos" role="tabpanel" aria-labelledby="tabPhotos">
+        <p class="lead">Snap or upload 1–4 photos. Our AI will list the items and estimate how much trailer space they take. You can fix anything it gets wrong.</p>
+        <label class="upload-btn">
+          <input type="file" id="photoInput" accept="image/*" multiple />
+          <span>Add photos</span>
+        </label>
+        <div class="thumbs" id="thumbs"></div>
+        <button type="button" class="btn btn-primary btn-block" id="analyzeBtn" disabled>Get my AI estimate</button>
+        <div id="aiStatus" class="status" role="status" aria-live="polite"></div>
+        <p class="small muted">Tip: step back so the whole pile is in the shot.</p>
+        <p class="switch-path">No photos? <button type="button" class="linklike" id="goItems">Pick items from a list instead</button></p>
+      </div>
+
+      <div class="card hidden" id="panelItems" role="tabpanel" aria-labelledby="tabItems">
+        <div id="aiBanner" class="alert alert-info hidden"></div>
+        <div id="aiFlags"></div>
+
+        <h3>Items</h3>
+        <ul class="item-list" id="itemList"></ul>
+        <ul class="item-list" id="extraList"></ul>
+
+        <h3>Construction debris</h3>
+        <p class="small muted">Drywall, wood, loose concrete, dirt, rocks, and similar.</p>
+        <label class="inline-field">
+          <span>Approximate amount</span>
+          <span class="num-unit">
+            <input type="number" id="debrisCy" inputmode="decimal" min="0" max="100" step="0.5" value="0" />
+            <span>cubic yards</span>
+          </span>
+        </label>
+        <p class="small helper" id="cyHelp"></p>
+
+        <h3>Tires</h3>
+        <ul class="item-list" id="tireList"></ul>
+
+        <h3>Other / not sure</h3>
+        <textarea id="otherNote" rows="2" maxlength="500" placeholder="Anything else we should know about? (e.g., a pile of yard waste, old exercise bike)"></textarea>
+      </div>
+
+      <div class="card card-flat">
+        <h3>Not accepted / quoted separately</h3>
+        <p class="small"><strong>We can't take hazardous materials:</strong> <span id="hazList"></span>.</p>
+        <p class="small"><strong>Demolition is quoted on-site:</strong> <span id="demoList"></span>. Loose concrete that's already broken up counts as construction debris.</p>
+      </div>
+
+      <div class="sticky-bar">
+        <div class="vol-summary" id="volSummary">No items yet</div>
+        <button type="button" class="btn btn-primary" id="toStep2">Next: job details</button>
+      </div>
+      <p id="step1Error" class="error" role="alert"></p>
+    </section>
+
+    <!-- ============ STEP 2 ============ -->
+    <section class="step hidden" data-step="2" aria-labelledby="s2h">
+      <h2 id="s2h">Step 2 – Job details</h2>
+      <div class="card">
+        <label class="field">
+          <span>City</span>
+          <select id="city" required>
+            <option value="">Choose your city</option>
+          </select>
+        </label>
+
+        <fieldset class="field">
+          <legend>Is any of it construction debris? <span class="small muted">(drywall, wood, loose concrete, dirt, rocks, and similar)</span></legend>
+          <div class="yesno">
+            <label><input type="radio" name="construction" value="yes" /> Yes</label>
+            <label><input type="radio" name="construction" value="no" /> No</label>
+          </div>
+          <p class="small hint" id="constructionHint"></p>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Is there elevator access?</legend>
+          <div class="yesno">
+            <label><input type="radio" name="elevator" value="yes" /> Yes</label>
+            <label><input type="radio" name="elevator" value="no" /> No</label>
+          </div>
+        </fieldset>
+
+        <label class="field" id="stairsField">
+          <span>Flights of stairs <span class="small muted">(0 if ground floor)</span></span>
+          <span class="stepper">
+            <button type="button" class="qty-btn" data-stairs="-1" aria-label="Fewer flights">–</button>
+            <input type="number" id="stairs" min="0" max="10" value="0" inputmode="numeric" />
+            <button type="button" class="qty-btn" data-stairs="1" aria-label="More flights">+</button>
+          </span>
+          <span class="small muted" id="stairsNote"></span>
+        </label>
+
+        <fieldset class="field">
+          <legend>Will we need to carry items a long way to the trailer? <span class="small muted">(long driveway, big property, or parking far away)</span></legend>
+          <div class="yesno">
+            <label><input type="radio" name="longCarry" value="yes" /> Yes</label>
+            <label><input type="radio" name="longCarry" value="no" /> No</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Is this your first time using JunkHustle?</legend>
+          <div class="yesno">
+            <label><input type="radio" name="firstTime" value="yes" /> Yes</label>
+            <label><input type="radio" name="firstTime" value="no" /> No</label>
+          </div>
+        </fieldset>
+      </div>
+      <p id="step2Error" class="error" role="alert"></p>
+      <div class="nav-row">
+        <button type="button" class="btn btn-ghost" data-back="1">Back</button>
+        <button type="button" class="btn btn-primary" id="toStep3">See my price</button>
+      </div>
+    </section>
+
+    <!-- ============ STEP 3 ============ -->
+    <section class="step hidden" data-step="3" aria-labelledby="s3h">
+      <h2 id="s3h">Step 3 – Your price</h2>
+      <div class="card price-card">
+        <p class="price-label">Estimated price</p>
+        <p class="price-range" id="priceRange">$0</p>
+        <p class="estimate-only"><strong>Estimate only. Final price is confirmed on-site before any work starts.</strong></p>
+        <div id="priceNotes"></div>
+        <table class="breakdown" id="breakdown">
+          <thead><tr><th scope="col">Item</th><th scope="col" class="num">Low</th><th scope="col" class="num">High</th></tr></thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+        <div id="itemsRecap" class="small"></div>
+        <p class="pay"><strong>We accept:</strong> cash, card, or Zelle. No payment is collected online.</p>
+      </div>
+      <div class="nav-row">
+        <button type="button" class="btn btn-ghost" data-back="2">Back</button>
+        <button type="button" class="btn btn-primary" id="toStep4">Book this pickup</button>
+      </div>
+    </section>
+
+    <!-- ============ STEP 4 ============ -->
+    <!-- This form is in the static HTML on purpose so Netlify Forms detects it at deploy time.
+         The hidden fields are filled in by js/app.js before submit. -->
+    <section class="step hidden" data-step="4" aria-labelledby="s4h">
+      <h2 id="s4h">Step 4 – Book your pickup</h2>
+      <form name="booking" id="bookingForm" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+        <input type="hidden" name="form-name" value="booking" />
+        <input type="hidden" name="subject" value="New JunkHustle booking request (%{submissionId})" />
+        <p class="hidden"><label>Don't fill this out: <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+
+        <div class="card">
+          <label class="field"><span>Name</span>
+            <input type="text" name="name" id="fName" autocomplete="name" required maxlength="80" />
+          </label>
+          <label class="field"><span>Phone</span>
+            <input type="tel" name="phone" id="fPhone" autocomplete="tel" inputmode="tel" required maxlength="20" placeholder="(561) 555-0123" />
+          </label>
+          <label class="field"><span>Email</span>
+            <input type="email" name="email" id="fEmail" autocomplete="email" required maxlength="100" />
+          </label>
+          <label class="field"><span>Pickup address</span>
+            <input type="text" name="address" id="fAddress" autocomplete="street-address" required maxlength="160" placeholder="Street address, unit #" />
+          </label>
+          <label class="field"><span>Preferred date</span>
+            <input type="date" name="date" id="fDate" required />
+            <span class="small date-msg" id="dateMsg"></span>
+          </label>
+          <fieldset class="field">
+            <legend>Preferred time of day</legend>
+            <div class="windows" id="windows"></div>
+            <p class="small muted">We'll text you to confirm an exact 1-hour arrival window.</p>
+          </fieldset>
+          <label class="field"><span>Notes <span class="small muted">(gate code, where the junk is, anything else)</span></span>
+            <textarea name="notes" id="fNotes" rows="3" maxlength="1000"></textarea>
+          </label>
+        </div>
+
+        <!-- Estimate details sent with the booking -->
+        <input type="hidden" name="city" />
+        <input type="hidden" name="items" />
+        <input type="hidden" name="other_items" />
+        <input type="hidden" name="volume_cu_yd" />
+        <input type="hidden" name="price_range" />
+        <input type="hidden" name="price_breakdown" />
+        <input type="hidden" name="construction_debris" />
+        <input type="hidden" name="elevator" />
+        <input type="hidden" name="stairs_flights" />
+        <input type="hidden" name="long_carry" />
+        <input type="hidden" name="first_time_customer" />
+        <input type="hidden" name="big_cleanout" />
+        <input type="hidden" name="deposit_required" />
+        <input type="hidden" name="ai_photo_estimate_used" />
+        <input type="hidden" name="ai_flags" />
+        <input type="hidden" name="estimate_summary" />
+
+        <p id="step4Error" class="error" role="alert"></p>
+        <div class="nav-row">
+          <button type="button" class="btn btn-ghost" data-back="3">Back</button>
+          <button type="submit" class="btn btn-primary" id="submitBtn">Request pickup</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============ CONFIRMATION ============ -->
+    <section class="step hidden" data-step="5" aria-labelledby="s5h">
+      <div class="card confirm">
+        <h2 id="s5h">Thank you. Your pickup request is in.</h2>
+        <p>We'll text you to confirm an exact 1-hour arrival window.</p>
+        <div id="confirmSummary"></div>
+        <div class="confirm-actions">
+          <a class="btn btn-primary btn-block" id="smsBtn" href="sms:+15618308800">Text us your booking</a>
+          <a class="btn btn-ghost btn-block" href="tel:+15618308800">Call us: (561) 830-8800</a>
+        </div>
+        <p class="small muted">"Text us your booking" opens your own texting app with your booking details filled in. Just hit send.</p>
+        <p class="pay"><strong>Payment:</strong> cash, card, or Zelle.</p>
+        <p id="confirmDeposit" class="alert alert-warn hidden"></p>
+        <button type="button" class="btn btn-ghost btn-block" id="startOver">Start a new estimate</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>JunkHustle Junk Removal LLC</strong> · Family-owned · Licensed &amp; insured</p>
+      <p>Serving Palm Beach County, FL · Open daily 7am–8pm · Same-day and next-day pickup depending on schedule</p>
+      <p><a href="tel:+15618308800">(561) 830-8800</a> · <a href="mailto:junkhustlefl@gmail.com">junkhustlefl@gmail.com</a> · <a href="https://junkhustlefl.com" rel="noopener">junkhustlefl.com</a></p>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
