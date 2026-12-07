@@ -1,10 +1,12 @@
-# Assets – drop files here
+# Assets
 
-| File | What it is | Where it shows |
-|---|---|---|
-| `logo.png` (or `.svg`) | JunkHustle logo, ideally on a transparent or navy background, ~400px wide | Header. In `public/index.html`, find `LOGO PLACEHOLDER` and swap the text logo for the `<img>` line in that comment. |
-| `favicon.svg` | Browser tab icon. A text "JH" placeholder is here now. | Browser tab |
-| `photos/` | Job photos (before/after, red trailer). JPG, about 1200px wide. | Not shown yet. Ask Claude to add a photo strip once files are in. |
-| `reviews/` | Google review screenshots. | Not shown yet. Ask Claude to add a reviews section once files are in. |
+| File | Where it shows |
+|---|---|
+| `logo-header.png` | Header logo (cropped from `brand/18.jpg`, horizontal logo on navy) |
+| `favicon.png`, `apple-touch-icon.png` | Browser tab and phone home-screen icon (rhino head from `brand/13.jpg`) |
+| `mascot.jpg` | Confirmation screen (rhino pulling trailer, `brand/13.jpg`) |
+| `og-image.jpg` | Preview image when the link is shared in a text or social post (`brand/14.jpg`) |
+| `photos/` | Job photos (not shown yet) |
+| `reviews/` | Google review screenshots (not shown yet) |
 
-Keep each image under ~300 KB so the page stays fast on phones.
+Full-size originals are in `/brand` at the repo root (not published on the site).

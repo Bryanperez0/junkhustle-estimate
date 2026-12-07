@@ -45,7 +45,7 @@ h3 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
 .logo { text-decoration: none; color: var(--white); }
 .logo-text { font-weight: 800; font-size: 1.4rem; letter-spacing: -0.5px; }
 .logo-accent { color: var(--red); }
-.logo img { display: block; height: 40px; width: auto; }
+.logo img { display: block; height: 48px; width: auto; }
 .header-call {
   color: var(--white); text-decoration: none; font-size: 0.8rem; text-align: right;
   border: 1px solid rgba(255,255,255,0.35); border-radius: 999px; padding: 6px 12px; white-space: nowrap;
@@ -199,6 +199,7 @@ input[type=radio] { width: 20px; height: 20px; accent-color: var(--navy); }
 
 /* Confirmation */
 .confirm h2 { margin-top: 0; }
+.confirm-mascot { display: block; width: 100%; max-width: 280px; height: auto; margin: 0 auto 12px; border-radius: 10px; }
 .confirm-actions { margin: 12px 0; }
 .summary-list { list-style: none; padding: 0; margin: 12px 0; }
 .summary-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
