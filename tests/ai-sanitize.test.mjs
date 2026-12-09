@@ -9,25 +9,30 @@ test("pile size comes from measured feet", () => {
   assert.equal(pileCy({ length_ft: 14, width_ft: null, height_ft: 3 }), 0);
 });
 
-test("measured pile overrides a low AI guess", () => {
+test("measured pile widens the AI range only enough to include it", () => {
   const out = sanitize({
     items: [
-      { name: "Wood pile – left", list_id: null, quantity: 1, category: "construction_debris", cy_low: 2, cy_high: 3, length_ft: 8, width_ft: 6, height_ft: 3 },
-      { name: "Wood pile – right", list_id: null, quantity: 1, category: "construction_debris", cy_low: 2, cy_high: 3, length_ft: 8, width_ft: 5, height_ft: 3 },
+      // From the live wood-pile test: AI said 8.5-10.5, measured 13x8x2.5 ft = 9.63 (inside the range)
+      { name: "Wood pile – main", list_id: null, quantity: 1, category: "construction_debris", cy_low: 8.5, cy_high: 10.5, length_ft: 13, width_ft: 8, height_ft: 2.5 },
+      { name: "Wood pile – back", list_id: null, quantity: 1, category: "construction_debris", cy_low: 2, cy_high: 3, length_ft: 6, width_ft: 4, height_ft: 2.5 },
+      // AI guess too low for its own measurement: 8x6x3 = 5.33
+      { name: "Branches", list_id: null, quantity: 1, category: "household", cy_low: 2, cy_high: 3, length_ft: 8, width_ft: 6, height_ft: 3 },
     ],
   });
-  // 8x6x3/27 = 5.33 (high 6.4); 8x5x3/27 = 4.44 (high 5.33)
-  assert.deepEqual(out.items.map((i) => [i.cy_low, i.cy_high]), [[5.33, 6.4], [4.44, 5.33]]);
+  assert.deepEqual(out.items.map((i) => [i.cy_low, i.cy_high]), [[8.5, 10.5], [2, 3], [2, 5.33]]);
+  const high = out.items[0].cy_high + out.items[1].cy_high;
+  assert.ok(high <= 14, "wood pile job is not a big cleanout");
 });
 
-test("a higher AI guess is kept; list items ignore measurements", () => {
+test("a smaller measurement widens the low end; list items ignore measurements", () => {
   const out = sanitize({
     items: [
       { name: "Branches", list_id: null, quantity: 1, category: "household", cy_low: 6, cy_high: 8, length_ft: 6, width_ft: 3, height_ft: 3 },
       { name: "Couch", list_id: "couch", quantity: 1, category: "household", cy_low: 9, cy_high: 9, length_ft: 20, width_ft: 20, height_ft: 10 },
     ],
   });
-  assert.deepEqual([out.items[0].cy_low, out.items[0].cy_high], [6, 8]);
+  // 6x3x3/27 = 2 cu yd measured, AI said 6-8 -> range 2-8
+  assert.deepEqual([out.items[0].cy_low, out.items[0].cy_high], [2, 8]);
   assert.equal(out.items[1].list_id, "couch");
   assert.notEqual(out.items[1].cy_high, 9);
 });
