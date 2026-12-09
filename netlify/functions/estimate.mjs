@@ -37,11 +37,20 @@ ${table}
 - Regular tire (sedan, SUV, pickup, trailer) = ${R.cy} cubic yards each
 - Semi truck tire or larger = ${S.cy} cubic yards each
 
-For items NOT in the table, set list_id to null and estimate cy_low and cy_high yourself (per single item). 1 cubic yard is a 3 ft x 3 ft x 3 ft space.
+For items NOT in the table, set list_id to null and estimate cy_low and cy_high yourself (per single item). 1 cubic yard is a 3 ft x 3 ft x 3 ft space (27 cubic feet).
+
+PILES (debris, wood, branches, bags, mixed junk) – measure, don't guess:
+1. Look closely at the whole photo. Find every pile, including parts that are behind, beside, or partly hidden by other parts.
+2. Split a big or spread-out pile into sections (for example: left end, middle, right end, the part against the wall). Return one row per section, quantity 1, with a name like "Wood pile – left section".
+3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
+4. Set cy_low and cy_high for the section from your measurements (length x width x height / 27). Long boards, lumber, and branches are loose, crisscrossed, and full of air gaps; they do NOT pack flat, so size them by the full outside shape of the pile.
+5. Photos make piles look smaller than they are, because you can't see depth. When you are unsure between two sizes, pick the larger one.
+For scale, JunkHustle's full trailer holds ${CONFIG.trailerCubicYards} cubic yards. A curbside pile 14 ft long, 6 ft deep, and 3 ft high is about 9 cubic yards, most of a trailer.
+For single items (a couch, a fridge), leave length_ft, width_ft, and height_ft null.
 
 Categories (exactly one per item):
 - "household": furniture, appliances, mattresses, bags, boxes, general junk, yard items.
-- "construction_debris": drywall, wood/lumber, loose or already broken-up concrete, dirt, rocks, tile, and similar. For a pile of debris, return ONE item for the pile with its total size and quantity 1.
+- "construction_debris": drywall, wood/lumber, loose or already broken-up concrete, dirt, rocks, tile, and similar. Measure debris piles by section as described above.
 - "tire": any tire. Set tire_type to "regular" (sedan, SUV, pickup, trailer) or "semi" (semi truck tire or larger), and has_rim true/false.
 
 Flags:
@@ -74,8 +83,11 @@ const SCHEMA = {
           cy_high: { type: "number" },
           tire_type: { type: ["string", "null"], enum: ["regular", "semi", null] },
           has_rim: { type: ["boolean", "null"] },
+          length_ft: { type: ["number", "null"] },
+          width_ft: { type: ["number", "null"] },
+          height_ft: { type: ["number", "null"] },
         },
-        required: ["name", "list_id", "quantity", "category", "cy_low", "cy_high", "tire_type", "has_rim"],
+        required: ["name", "list_id", "quantity", "category", "cy_low", "cy_high", "tire_type", "has_rim", "length_ft", "width_ft", "height_ft"],
       },
     },
     hazardous: {
@@ -99,6 +111,15 @@ const num = (v, max) => {
 };
 const str = (v, max = 60) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
 
+/** Cubic yards from a pile's measured feet (length x width x height / 27), or 0. */
+export function pileCy(it) {
+  const l = num(it?.length_ft, 60);
+  const w = num(it?.width_ft, 30);
+  const h = num(it?.height_ft, 12);
+  if (!l || !w || !h) return 0;
+  return Math.min(30, Math.round(((l * w * h) / 27) * 100) / 100);
+}
+
 /** Clean up whatever the model returned so the page only gets safe, expected values. */
 export function sanitize(raw) {
   const known = Object.fromEntries(CONFIG.items.map((i) => [i.id, i]));
@@ -117,6 +138,12 @@ export function sanitize(raw) {
     let cy_low = ref ? ref.low : num(it?.cy_low, 30);
     let cy_high = ref ? ref.high : num(it?.cy_high, 30);
     if (!ref) {
+      // If the model measured a pile, never go below its own measurements.
+      const dims = pileCy(it);
+      if (dims) {
+        cy_low = Math.max(cy_low, dims);
+        cy_high = Math.max(cy_high, Math.round(dims * 1.2 * 100) / 100);
+      }
       if (!cy_low && !cy_high) continue; // nothing usable
       if (!cy_low) cy_low = cy_high;
       if (cy_high < cy_low) cy_high = cy_low;
@@ -214,8 +241,16 @@ export default async (req) => {
       console.error("Gemini returned non-JSON:", text.slice(0, 300));
       return json({ ok: false, error: "ai_bad_output" }, 502);
     }
+    const clean = sanitize(parsed);
     console.log(`Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s), ${frames.length} video frame(s))`);
-    return json({ ok: true, model, ...sanitize(parsed) });
+    // What the AI saw, for tuning (item names and sizes only; nothing about the customer).
+    console.log(
+      "AI items: " +
+        (Array.isArray(parsed?.items) ? parsed.items : [])
+          .map((i) => `${i?.quantity}x ${str(i?.name, 40)} [${i?.category}] ${i?.cy_low}-${i?.cy_high} cy` + (i?.length_ft ? ` (${i.length_ft}x${i.width_ft}x${i.height_ft} ft)` : ""))
+          .join("; ")
+    );
+    return json({ ok: true, model, ...clean });
   } catch (e) {
     const timedOut = e?.name === "AbortError";
     console.error(timedOut ? `Gemini timed out after ${Date.now() - started} ms (model ${model}, thinking ${thinking})` : `Gemini request failed: ${e?.message}`);
