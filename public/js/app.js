@@ -173,7 +173,7 @@ function setStatus(html) {
 $("#analyzeBtn").addEventListener("click", async () => {
   const btn = $("#analyzeBtn");
   btn.disabled = true;
-  setStatus('<span class="spinner"></span>Looking at your photos. This can take up to 20 seconds…');
+  setStatus('<span class="spinner"></span>Looking at your photos. This usually takes 10–30 seconds…');
   let result;
   try {
     const images = await prepareImages(state.photos.map((p) => p.file));

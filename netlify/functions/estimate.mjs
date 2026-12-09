@@ -5,7 +5,10 @@
 import { CONFIG } from "../../public/js/config.js";
 
 const DEFAULT_MODEL = "gemini-4-hydrogen";
-const GEMINI_TIMEOUT_MS = 25000;
+const GEMINI_TIMEOUT_MS = 45000; // Netlify allows 60s; the page waits 55s
+// Lower thinking = faster answers. Gemini 4 models accept low/medium/high/xhigh;
+// Gemini 3.x Flash/Flash-Lite also accept "minimal". Override with GEMINI_THINKING.
+const DEFAULT_THINKING = "low";
 const MAX_IMAGES = 4;
 const MAX_IMAGE_B64 = 1_400_000; // ~1 MB per photo after browser compression
 
@@ -130,6 +133,8 @@ export default async (req) => {
   const apiKey = env("GEMINI_API_KEY");
   if (!apiKey) return json({ ok: false, error: "not_configured" }, 503);
   const model = env("GEMINI_MODEL") || DEFAULT_MODEL;
+  const thinking = env("GEMINI_THINKING") || DEFAULT_THINKING;
+  const started = Date.now();
 
   let images;
   try {
@@ -148,6 +153,8 @@ export default async (req) => {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
   try {
+    // tuned=true: JSON schema + thinking level. tuned=false: plain JSON request,
+    // used only if the model rejects one of those settings.
     const callGemini = (withSchema) =>
       fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
@@ -165,7 +172,7 @@ export default async (req) => {
           ],
           generationConfig: {
             responseMimeType: "application/json",
-            ...(withSchema ? { responseJsonSchema: SCHEMA } : {}),
+            ...(withSchema ? { responseJsonSchema: SCHEMA, thinkingConfig: { thinkingLevel: thinking } } : {}),
           },
         }),
       });
@@ -173,7 +180,7 @@ export default async (req) => {
     let res = await callGemini(true);
     if (res.status === 400) {
       // Some models reject a schema; try once more with the schema in the prompt instead.
-      console.warn(`Gemini 400 with schema (model ${model}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
+      console.warn(`Gemini 400 with schema/thinking settings (model ${model}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
       res = await callGemini(false);
     }
     if (!res.ok) {
@@ -190,10 +197,11 @@ export default async (req) => {
       console.error("Gemini returned non-JSON:", text.slice(0, 300));
       return json({ ok: false, error: "ai_bad_output" }, 502);
     }
+    console.log(`Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s))`);
     return json({ ok: true, model, ...sanitize(parsed) });
   } catch (e) {
     const timedOut = e?.name === "AbortError";
-    console.error(timedOut ? "Gemini timed out" : `Gemini request failed: ${e?.message}`);
+    console.error(timedOut ? `Gemini timed out after ${Date.now() - started} ms (model ${model}, thinking ${thinking})` : `Gemini request failed: ${e?.message}`);
     return json({ ok: false, error: timedOut ? "timeout" : "ai_unavailable" }, timedOut ? 504 : 502);
   } finally {
     clearTimeout(timer);

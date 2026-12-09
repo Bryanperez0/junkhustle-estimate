@@ -129,6 +129,6 @@ export const CONFIG = {
     max: 4,
     longSide: 1024,
     jpegQuality: 0.72,
-    timeoutMs: 30000,
+    timeoutMs: 55000, // the server gives Gemini up to 45s
   },
 };
