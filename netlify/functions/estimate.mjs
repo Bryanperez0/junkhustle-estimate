@@ -7,7 +7,7 @@
 import { CONFIG } from "../../public/js/config.js";
 
 const DEFAULT_MODEL = "gemini-4-hydrogen";
-const GEMINI_TIMEOUT_MS = 45000; // Netlify allows 60s; the page waits 55s
+const GEMINI_TIMEOUT_MS = 25000; // Netlify cuts the request off at 30s (seen in the logs)
 // Lower thinking = faster answers. Gemini 4 models accept low/medium/high/xhigh;
 // Gemini 3.x Flash/Flash-Lite also accept "minimal". Override with GEMINI_THINKING.
 const DEFAULT_THINKING = "low";
@@ -41,10 +41,11 @@ For items NOT in the table, set list_id to null and estimate cy_low and cy_high 
 
 PILES (debris, wood, branches, bags, mixed junk) – measure, don't guess:
 1. Look closely at the whole photo. Find every pile, including parts that are behind, beside, or partly hidden by other parts.
-2. Split a big or spread-out pile into sections (for example: left end, middle, right end, the part against the wall). Return one row per section, quantity 1, with a name like "Wood pile – left section".
-3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
-4. Set cy_low and cy_high for the section from your measurements (length x width x height / 27). Long boards, lumber, and branches are loose, crisscrossed, and full of air gaps; they do NOT pack flat, so size them by the full outside shape of the pile.
-5. Photos make piles look smaller than they are, because you can't see depth. When you are unsure between two sizes, pick the larger one.
+2. Split a big or spread-out pile into sections (for example: left end, middle, right end, the part against the wall). Return one row per section, quantity 1, with a name like "Wood pile – left section". Sections must NOT overlap: every part of the pile belongs to exactly one section. Never count the same junk in two sections.
+3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. height_ft is the AVERAGE height of the section, not its tallest point; piles slope down at the edges. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
+4. Set cy_low and cy_high for the section so your measurement (length x width x height / 27) falls inside that range. Size loose lumber and branches by the outside shape of the pile.
+5. Give your honest best estimate. Don't pad it up or down. Photos can hide depth, so look for clues (shadows, the far edge, the curb line) before deciding how deep a pile is.
+6. Before answering, add up every row. Ask yourself whether that total would really fill that much of a ${CONFIG.trailerCubicYards}-cubic-yard trailer. If not, fix the sections.
 For scale, JunkHustle's full trailer holds ${CONFIG.trailerCubicYards} cubic yards. A curbside pile 14 ft long, 6 ft deep, and 3 ft high is about 9 cubic yards, most of a trailer.
 For single items (a couch, a fridge), leave length_ft, width_ft, and height_ft null.
 
@@ -138,11 +139,12 @@ export function sanitize(raw) {
     let cy_low = ref ? ref.low : num(it?.cy_low, 30);
     let cy_high = ref ? ref.high : num(it?.cy_high, 30);
     if (!ref) {
-      // If the model measured a pile, never go below its own measurements.
+      // If the model measured a pile, make sure its range includes that measurement
+      // (no padding: the range only widens enough to reach it).
       const dims = pileCy(it);
       if (dims) {
-        cy_low = Math.max(cy_low, dims);
-        cy_high = Math.max(cy_high, Math.round(dims * 1.2 * 100) / 100);
+        cy_low = cy_low ? Math.min(cy_low, dims) : dims;
+        cy_high = Math.max(cy_high, dims);
       }
       if (!cy_low && !cy_high) continue; // nothing usable
       if (!cy_low) cy_low = cy_high;
@@ -222,6 +224,11 @@ export default async (req) => {
       });
 
     let res = await callGemini(true);
+    if ((res.status === 503 || res.status === 429) && Date.now() - started < 8000) {
+      console.warn(`Gemini busy (${res.status}), retrying once (model ${model})`);
+      await new Promise((r) => setTimeout(r, 1500));
+      res = await callGemini(true);
+    }
     if (res.status === 400) {
       // Some models reject a schema; try once more with the schema in the prompt instead.
       console.warn(`Gemini 400 with schema/thinking settings (model ${model}): ${(await res.text().catch(() => "")).slice(0, 300)}`);

@@ -132,6 +132,6 @@ export const CONFIG = {
     maxVideos: 1, // a video counts as one of the 4 uploads
     videoFrames: 6, // still frames taken from a video and sent to the AI
     videoLongSide: 768,
-    timeoutMs: 55000, // the server gives Gemini up to 45s
+    timeoutMs: 32000, // the server gives Gemini 25s; Netlify stops at 30s
   },
 };
