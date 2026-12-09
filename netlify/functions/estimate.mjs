@@ -11,6 +11,10 @@ const GEMINI_TIMEOUT_MS = 25000; // Netlify cuts the request off at 30s (seen in
 // Lower thinking = faster answers. Gemini 4 models accept low/medium/high/xhigh;
 // Gemini 3.x Flash/Flash-Lite also accept "minimal". Override with GEMINI_THINKING.
 const DEFAULT_THINKING = "low";
+// How many times to ask about the same photos (override with GEMINI_RUNS, 1–5).
+const DEFAULT_RUNS = 3;
+// After the first answer comes back, wait this long for the others.
+const RUN_GRACE_MS = 8000;
 const MAX_IMAGES = 4;
 const MAX_VIDEO_FRAMES = 8;
 const MAX_IMAGE_B64 = 1_400_000; // ~1 MB per photo after browser compression
@@ -121,6 +125,20 @@ export function pileCy(it) {
   return Math.min(30, Math.round(((l * w * h) / 27) * 100) / 100);
 }
 
+/** Middle-of-range volume of a cleaned AI answer, in cubic yards. */
+export function totalCy(clean) {
+  return (clean?.items || []).reduce((t, i) => t + i.quantity * ((i.cy_low + i.cy_high) / 2), 0);
+}
+
+/**
+ * Pick the middle answer by total volume. With an even number of answers,
+ * take the larger of the two middle ones.
+ */
+export function pickMiddle(results) {
+  const sorted = [...results].sort((a, b) => totalCy(a.clean) - totalCy(b.clean));
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
 /** Clean up whatever the model returned so the page only gets safe, expected values. */
 export function sanitize(raw) {
   const known = Object.fromEntries(CONFIG.items.map((i) => [i.id, i]));
@@ -196,72 +214,107 @@ export default async (req) => {
       : []),
   ];
 
+  const runs = Math.max(1, Math.min(5, Number(env("GEMINI_RUNS")) || DEFAULT_RUNS));
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
-  try {
-    // tuned=true: JSON schema + thinking level. tuned=false: plain JSON request,
-    // used only if the model rejects one of those settings.
-    const callGemini = (withSchema) =>
-      fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { text: buildPrompt() + (withSchema ? "" : `\n\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}`) },
-                ...mediaParts,
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            ...(withSchema ? { responseJsonSchema: SCHEMA, thinkingConfig: { thinkingLevel: thinking } } : {}),
-          },
-        }),
-      });
 
-    let res = await callGemini(true);
-    if ((res.status === 503 || res.status === 429) && Date.now() - started < 8000) {
-      console.warn(`Gemini busy (${res.status}), retrying once (model ${model})`);
-      await new Promise((r) => setTimeout(r, 1500));
-      res = await callGemini(true);
-    }
-    if (res.status === 400) {
-      // Some models reject a schema; try once more with the schema in the prompt instead.
-      console.warn(`Gemini 400 with schema/thinking settings (model ${model}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
-      res = await callGemini(false);
-    }
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      console.error(`Gemini error ${res.status} (model ${model}): ${detail.slice(0, 500)}`);
-      return json({ ok: false, error: "ai_unavailable" }, 502);
-    }
-    const data = await res.json();
-    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-    let parsed;
+  // tuned=true: JSON schema + thinking level. tuned=false: plain JSON request,
+  // used only if the model rejects one of those settings.
+  const callGemini = (withSchema) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: buildPrompt() + (withSchema ? "" : `\n\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}`) },
+              ...mediaParts,
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          ...(withSchema ? { responseJsonSchema: SCHEMA, thinkingConfig: { thinkingLevel: thinking } } : {}),
+        },
+      }),
+    });
+
+  /** One look at the photos. Resolves { ok:true, clean, parsed } or { ok:false, error }. */
+  async function runOnce(n) {
     try {
-      parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-    } catch {
-      console.error("Gemini returned non-JSON:", text.slice(0, 300));
-      return json({ ok: false, error: "ai_bad_output" }, 502);
+      let res = await callGemini(true);
+      if ((res.status === 503 || res.status === 429) && Date.now() - started < 8000) {
+        console.warn(`Gemini busy (${res.status}) on run ${n}, retrying once (model ${model})`);
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await callGemini(true);
+      }
+      if (res.status === 400) {
+        // Some models reject a schema; try once more with the schema in the prompt instead.
+        console.warn(`Gemini 400 with schema/thinking settings (model ${model}): ${(await res.text().catch(() => "")).slice(0, 300)}`);
+        res = await callGemini(false);
+      }
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        console.error(`Gemini error ${res.status} on run ${n} (model ${model}): ${detail.slice(0, 300)}`);
+        return { ok: false, error: "ai_unavailable" };
+      }
+      const data = await res.json();
+      const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+      let parsed;
+      try {
+        parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+      } catch {
+        console.error(`Gemini returned non-JSON on run ${n}:`, text.slice(0, 300));
+        return { ok: false, error: "ai_bad_output" };
+      }
+      return { ok: true, n, parsed, clean: sanitize(parsed) };
+    } catch (e) {
+      return { ok: false, error: e?.name === "AbortError" ? "timeout" : "ai_unavailable" };
     }
-    const clean = sanitize(parsed);
-    console.log(`Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s), ${frames.length} video frame(s))`);
+  }
+
+  try {
+    // Ask several times at once and use the middle answer. The same photo can get
+    // quite different sizes from one look to the next; the middle one is steadier.
+    const done = [];
+    const failures = [];
+    await new Promise((resolve) => {
+      let pending = runs;
+      let grace;
+      for (let n = 1; n <= runs; n++) {
+        runOnce(n).then((r) => {
+          (r.ok ? done : failures).push(r);
+          // Once one answer is in, give the others a few seconds, then go with what we have.
+          if (r.ok && !grace) grace = setTimeout(resolve, RUN_GRACE_MS);
+          if (--pending === 0) resolve();
+        });
+      }
+    });
+    ctrl.abort(); // stop any slow stragglers
+
+    if (!done.length) {
+      const timedOut = failures.some((f) => f.error === "timeout");
+      console.error(timedOut ? `Gemini timed out after ${Date.now() - started} ms (model ${model}, thinking ${thinking})` : `All ${runs} Gemini runs failed`);
+      const error = timedOut ? "timeout" : failures[0]?.error || "ai_unavailable";
+      return json({ ok: false, error }, timedOut ? 504 : 502);
+    }
+
+    const pick = pickMiddle(done);
+    console.log(
+      `Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s), ${frames.length} video frame(s), ` +
+        `${done.length}/${runs} runs). Totals cu yd: ${done.map((r) => `run ${r.n} ${totalCy(r.clean).toFixed(1)}`).join(", ")}; using run ${pick.n}`
+    );
     // What the AI saw, for tuning (item names and sizes only; nothing about the customer).
     console.log(
       "AI items: " +
-        (Array.isArray(parsed?.items) ? parsed.items : [])
+        (Array.isArray(pick.parsed?.items) ? pick.parsed.items : [])
           .map((i) => `${i?.quantity}x ${str(i?.name, 40)} [${i?.category}] ${i?.cy_low}-${i?.cy_high} cy` + (i?.length_ft ? ` (${i.length_ft}x${i.width_ft}x${i.height_ft} ft)` : ""))
           .join("; ")
     );
-    return json({ ok: true, model, ...clean });
-  } catch (e) {
-    const timedOut = e?.name === "AbortError";
-    console.error(timedOut ? `Gemini timed out after ${Date.now() - started} ms (model ${model}, thinking ${thinking})` : `Gemini request failed: ${e?.message}`);
-    return json({ ok: false, error: timedOut ? "timeout" : "ai_unavailable" }, timedOut ? 504 : 502);
+    return json({ ok: true, model, ...pick.clean });
   } finally {
     clearTimeout(timer);
   }

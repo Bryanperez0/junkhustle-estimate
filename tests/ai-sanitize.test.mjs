@@ -36,3 +36,13 @@ test("a smaller measurement widens the low end; list items ignore measurements",
   assert.equal(out.items[1].list_id, "couch");
   assert.notEqual(out.items[1].cy_high, 9);
 });
+
+test("middle answer is used when the AI is asked several times", async () => {
+  const { pickMiddle } = await import("../netlify/functions/estimate.mjs");
+  const run = (n, cy) => ({ n, clean: { items: [{ quantity: 1, cy_low: cy, cy_high: cy }] } });
+  // Same photo, three different sizes: 6, 12, 9 -> use 9
+  assert.equal(pickMiddle([run(1, 6), run(2, 12), run(3, 9)]).n, 3);
+  // Two answers: take the larger
+  assert.equal(pickMiddle([run(1, 6), run(2, 9)]).n, 2);
+  assert.equal(pickMiddle([run(1, 7)]).n, 1);
+});
