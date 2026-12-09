@@ -2,6 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sanitize, pileCy } from "../netlify/functions/estimate.mjs";
+import { CONFIG } from "../public/js/config.js";
+
+// Most tests check the AI's raw sizes, so calibration is off unless a test turns it on.
+const OWNER_FACTOR = CONFIG.ai.pileSizeFactor;
+CONFIG.ai.pileSizeFactor = 1;
 
 test("pile size comes from measured feet", () => {
   // 14 x 6 x 3 ft = 252 cu ft = 9.33 cu yd
@@ -71,4 +76,29 @@ test("owner-sized items and tires are not rescaled", () => {
     trailer_fraction: 1,
   });
   assert.deepEqual(out.items.map((i) => [i.cy_low, i.cy_high]), [[2, 4], [0.2, 0.2]]);
+});
+
+test("owner calibration scales piles only (wood-pile job)", () => {
+  CONFIG.ai.pileSizeFactor = OWNER_FACTOR;
+  try {
+    assert.equal(OWNER_FACTOR, 1.5);
+    // Last live try came back at about 3.5-7 cu yd for one wood pile; real job was ~10.5.
+    const out = sanitize({
+      items: [
+        { name: "Wood pile", list_id: null, quantity: 1, category: "construction_debris", cy_low: 4, cy_high: 6.5 },
+        { name: "Couch", list_id: "couch", quantity: 1, category: "household", cy_low: 2, cy_high: 4 },
+        { name: "Tire", list_id: null, quantity: 1, category: "tire", tire_type: "regular", has_rim: false, cy_low: 0.2, cy_high: 0.2 },
+        { name: "Office desk", list_id: null, quantity: 1, category: "household", cy_low: 1, cy_high: 1.5 },
+      ],
+    });
+    assert.deepEqual(out.items.map((i) => [i.name, i.cy_low, i.cy_high]), [
+      ["Wood pile", 6, 9.75],
+      ["Couch / sofa", 2, 4],
+      ["Tire", 0.2, 0.2],
+      ["Office desk", 1, 1.5],
+    ]);
+    assert.ok(out.items.every((i) => !("pile" in i)), "internal flag removed");
+  } finally {
+    CONFIG.ai.pileSizeFactor = 1;
+  }
 });

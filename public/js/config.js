@@ -136,4 +136,14 @@ export const CONFIG = {
     videoLongSide: 768,
     timeoutMs: 32000, // the server gives Gemini 25s; Netlify stops at 30s
   },
+
+  // AI calibration. The AI sizes piles (debris, wood, branches, mixed junk)
+  // smaller than they really are. Its pile sizes are multiplied by this number.
+  // Set from one real job: a wood/fence debris pile Enrique loaded as about
+  // 3/4 of a trailer ($800). The AI came in around half that on 4 of 5 tries.
+  // Raise it if AI prices keep coming in low; lower it if they come in high;
+  // 1 turns it off. Items from the size table above and tires are not changed.
+  ai: {
+    pileSizeFactor: 1.5,
+  },
 };
