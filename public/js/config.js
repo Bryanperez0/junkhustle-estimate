@@ -129,6 +129,9 @@ export const CONFIG = {
     max: 4,
     longSide: 1024,
     jpegQuality: 0.72,
+    maxVideos: 1, // a video counts as one of the 4 uploads
+    videoFrames: 6, // still frames taken from a video and sent to the AI
+    videoLongSide: 768,
     timeoutMs: 55000, // the server gives Gemini up to 45s
   },
 };

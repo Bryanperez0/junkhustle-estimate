@@ -2,7 +2,7 @@
 // Prices and rules live in js/config.js. Math lives in js/pricing.js.
 import { CONFIG } from "./config.js";
 import { calcEstimate, bookingDateRules, availableWindows, validateDate } from "./pricing.js";
-import { prepareImages, requestAiEstimate } from "./photos.js";
+import { prepareMedia, requestAiEstimate, isVideo } from "./photos.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -29,7 +29,7 @@ const state = {
   step: 1,
   items: freshItems(),
   otherNote: "",
-  photos: [], // { file, url }
+  photos: [], // { file, url, video }
   ai: { used: false, hazardous: [], demolition: [], notes: "" },
   details: { city: "", construction: null, elevator: null, stairs: 0, longCarry: null, firstTime: null },
   lastEstimate: null,
@@ -139,10 +139,25 @@ $("#goItems").addEventListener("click", () => showTab("items"));
 
 // Photos
 $("#photoInput").addEventListener("change", (e) => {
-  const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
-  const room = CONFIG.photos.max - state.photos.length;
-  files.slice(0, room).forEach((file) => state.photos.push({ file, url: URL.createObjectURL(file) }));
-  setStatus(files.length > room ? `Up to ${CONFIG.photos.max} photos. We kept the first ${CONFIG.photos.max}.` : "");
+  const files = Array.from(e.target.files || []).filter(
+    (f) => f.type.startsWith("image/") || isVideo(f) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)
+  );
+  const notes = [];
+  let videos = state.photos.filter((p) => p.video).length;
+  for (const file of files) {
+    if (state.photos.length >= CONFIG.photos.max) {
+      notes.push(`Up to ${CONFIG.photos.max} uploads. We kept the first ${CONFIG.photos.max}.`);
+      break;
+    }
+    const video = isVideo(file);
+    if (video && videos >= CONFIG.photos.maxVideos) {
+      if (!notes.length) notes.push("One video at a time. Remove the first one to use a different video.");
+      continue;
+    }
+    if (video) videos++;
+    state.photos.push({ file, url: URL.createObjectURL(file), video });
+  }
+  setStatus(notes.join(" "));
   e.target.value = "";
   renderThumbs();
 });
@@ -151,11 +166,13 @@ function renderThumbs() {
   $("#thumbs").innerHTML = state.photos
     .map(
       (p, i) =>
-        `<div class="thumb"><img src="${p.url}" alt="Photo ${i + 1}" /><button type="button" data-remove-photo="${i}" aria-label="Remove photo ${i + 1}">×</button></div>`
+        p.video
+          ? `<div class="thumb"><video src="${p.url}#t=0.1" muted playsinline preload="metadata" aria-label="Video"></video><span class="thumb-tag">Video</span><button type="button" data-remove-photo="${i}" aria-label="Remove video">×</button></div>`
+          : `<div class="thumb"><img src="${p.url}" alt="Photo ${i + 1}" /><button type="button" data-remove-photo="${i}" aria-label="Remove photo ${i + 1}">×</button></div>`
     )
     .join("");
   $("#analyzeBtn").disabled = state.photos.length === 0;
-  $(".upload-btn span").textContent = state.photos.length ? `Add more photos (${state.photos.length}/${CONFIG.photos.max})` : "Add photos";
+  $(".upload-btn span").textContent = state.photos.length ? `Add more (${state.photos.length}/${CONFIG.photos.max})` : "Add photos or a video";
   $(".upload-btn").classList.toggle("hidden", state.photos.length >= CONFIG.photos.max);
 }
 $("#thumbs").addEventListener("click", (e) => {
@@ -173,12 +190,15 @@ function setStatus(html) {
 $("#analyzeBtn").addEventListener("click", async () => {
   const btn = $("#analyzeBtn");
   btn.disabled = true;
-  setStatus('<span class="spinner"></span>Looking at your photos. This usually takes 10–30 seconds…');
+  const hasVideo = state.photos.some((p) => p.video);
+  setStatus(
+    `<span class="spinner"></span>Looking at your ${hasVideo ? (state.photos.length > 1 ? "photos and video" : "video") : "photos"}. This usually takes 10–30 seconds…`
+  );
   let result;
   try {
-    const images = await prepareImages(state.photos.map((p) => p.file));
-    if (!images.length) result = { ok: false, reason: "unreadable" };
-    else result = await requestAiEstimate(images);
+    const media = await prepareMedia(state.photos.map((p) => p.file));
+    if (!media.images.length && !media.videoFrames.length) result = { ok: false, reason: "unreadable" };
+    else result = await requestAiEstimate(media);
   } catch {
     result = { ok: false, reason: "client_error" };
   }
@@ -191,9 +211,9 @@ $("#analyzeBtn").addEventListener("click", async () => {
 function aiFallback(reason) {
   const why =
     reason === "unreadable"
-      ? "We couldn't read those photos."
+      ? "We couldn't read those files."
       : reason === "timeout"
-        ? "The photo check took too long."
+        ? "The AI check took too long."
         : "Our photo estimator isn't available right now.";
   showBanner(
     "warn",

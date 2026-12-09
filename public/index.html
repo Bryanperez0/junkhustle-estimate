@@ -52,21 +52,21 @@
       <h2 id="s1h">Step 1 – Show us your junk</h2>
 
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" class="tab active" id="tabPhotos" aria-selected="true" aria-controls="panelPhotos">Upload photos</button>
+        <button type="button" role="tab" class="tab active" id="tabPhotos" aria-selected="true" aria-controls="panelPhotos">Photos or video</button>
         <button type="button" role="tab" class="tab" id="tabItems" aria-selected="false" aria-controls="panelItems">Pick items</button>
       </div>
 
       <div class="card" id="panelPhotos" role="tabpanel" aria-labelledby="tabPhotos">
-        <p class="lead">Snap or upload 1–4 photos. Our AI will list the items and estimate how much trailer space they take. You can fix anything it gets wrong.</p>
+        <p class="lead">Snap or upload up to 4 photos, or one short video walking around the junk. Our AI will list the items and estimate how much trailer space they take. You can fix anything it gets wrong.</p>
         <label class="upload-btn">
-          <input type="file" id="photoInput" accept="image/*" multiple />
-          <span>Add photos</span>
+          <input type="file" id="photoInput" accept="image/*,video/*" multiple />
+          <span>Add photos or a video</span>
         </label>
         <div class="thumbs" id="thumbs"></div>
         <button type="button" class="btn btn-primary btn-block" id="analyzeBtn" disabled>Get my AI estimate</button>
         <div id="aiStatus" class="status" role="status" aria-live="polite"></div>
-        <p class="small muted">Tip: step back so the whole pile is in the shot.</p>
-        <p class="switch-path">No photos? <button type="button" class="linklike" id="goItems">Pick items from a list instead</button></p>
+        <p class="small muted">Tip: step back so the whole pile is in the shot. For video, walk slowly around it for 10–30 seconds.</p>
+        <p class="switch-path">No photos or video? <button type="button" class="linklike" id="goItems">Pick items from a list instead</button></p>
       </div>
 
       <div class="card hidden" id="panelItems" role="tabpanel" aria-labelledby="tabItems">

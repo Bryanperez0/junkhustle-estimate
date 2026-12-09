@@ -4,7 +4,7 @@ Instant junk removal price ranges for JunkHustle Junk Removal LLC (Palm Beach Co
 ISM 4421 final project. Plain HTML/CSS/JS, one Netlify Function, Netlify Forms.
 
 ## How it works
-1. **Your junk** – upload 1–4 photos (AI lists items and sizes) or pick items from a list.
+1. **Your junk** – upload up to 4 photos or one short video (AI lists items and sizes) or pick items from a list.
 2. **Job details** – city, construction debris, elevator/stairs, long carry, first-time customer.
 3. **Your price** – low–high range with a line-by-line breakdown.
 4. **Book** – Netlify Forms submission with the full estimate attached, then a confirmation screen with text/call buttons.
@@ -17,9 +17,9 @@ If the AI is down, slow, or not configured, the page switches to the item list. 
 | `public/js/config.js` | **All prices, fees, item sizes, tire prices, time rules, and cities.** Edit this to change pricing. |
 | `public/js/pricing.js` | Price math and booking-date rules (Eastern Time) |
 | `public/js/app.js` | Page logic for the 4 steps |
-| `public/js/photos.js` | Resizes photos in the browser (~1024px JPEG) and calls the AI function |
+| `public/js/photos.js` | Resizes photos in the browser (~1024px JPEG), takes 6 still frames from a video (the video itself is never uploaded), and calls the AI function |
 | `public/index.html` | The page, including the static `booking` form Netlify detects at deploy |
-| `netlify/functions/estimate.mjs` | Sends photos to Gemini and returns cleaned-up JSON |
+| `netlify/functions/estimate.mjs` | Sends photos and video frames to Gemini and returns cleaned-up JSON |
 | `public/assets/` | Logo/photo placeholders (see `public/assets/README.md`) |
 | `tests/` | Pricing + date tests, and a phone-browser end-to-end test |
 

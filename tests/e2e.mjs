@@ -5,6 +5,7 @@
 // POST is intercepted here and its fields are checked instead.
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
 
@@ -193,6 +194,44 @@ await run("Empty item list and missing answers show messages", async (page) => {
   await page.click("#toStep3");
   assert.match(await page.textContent("#step2Error"), /Please answer/);
 });
+
+// F. Video: the browser sends still frames, not the video file
+for (const [file, mimeType] of [["walkaround.webm", "video/webm"], ["walkaround.mp4", "video/mp4"]]) {
+  await run(`Video upload sends frames (${file})`, async (page) => {
+    let sent;
+    await page.route("**/.netlify/functions/estimate", (route) => {
+      sent = JSON.parse(route.request().postData());
+      return route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          items: [{ name: "Couch / sofa", list_id: "couch", quantity: 1, category: "household", cy_low: 2, cy_high: 4 }],
+          hazardous: { found: false, items: [] },
+          demolition: { found: false, items: [] },
+          notes: "",
+        }),
+      });
+    });
+    await page.goto(BASE);
+    const buffer = readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
+    await page.setInputFiles("#photoInput", [
+      { name: file, mimeType, buffer },
+      { name: "second." + file.split(".")[1], mimeType, buffer },
+      { name: "junk.png", mimeType: "image/png", buffer: PNG },
+    ]);
+    assert.equal(await page.locator(".thumb video").count(), 1, "only one video kept");
+    assert.equal(await page.locator(".thumb img").count(), 1);
+    assert.match(await page.textContent("#aiStatus"), /One video at a time/);
+    await shot(page, `10-video-thumbs-${file}`);
+    await page.click("#analyzeBtn");
+    await page.waitForSelector("#panelItems:not(.hidden)", { timeout: 40000 });
+    assert.match(await page.textContent("#aiBanner"), /found 1 item/);
+    assert.equal(sent.images.length, 1, "photo sent");
+    assert.equal(sent.videoFrames.length, 6, "6 frames sent");
+    assert.equal(new Set(sent.videoFrames).size, 6, "frames differ");
+    assert.ok(JSON.stringify(sent).length < 1_500_000, "small upload");
+  });
+}
 
 await browser.close();
 for (const r of results) console.log(r.join("  "));

@@ -107,7 +107,11 @@ h3 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
 .upload-btn:focus-within { outline: 3px solid var(--green); }
 .thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--line); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-tag {
+  position: absolute; left: 4px; bottom: 4px; padding: 2px 6px; border-radius: 4px;
+  background: rgba(1,23,48,0.8); color: var(--white); font-size: 12px; font-weight: 600;
+}
 .thumb button {
   position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0;
   background: rgba(1,23,48,0.8); color: var(--white); font-size: 16px; line-height: 1; cursor: pointer;
