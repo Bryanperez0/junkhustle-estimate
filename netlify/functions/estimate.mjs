@@ -156,6 +156,22 @@ export function blendWithTrailer(clean) {
   return clean;
 }
 
+/**
+ * Scale AI-sized piles by the owner's calibration factor (CONFIG.ai.pileSizeFactor).
+ * Piles are construction debris rows and any row the AI measured in feet.
+ */
+export function calibratePiles(clean, factor = CONFIG.ai?.pileSizeFactor ?? 1) {
+  const k = Number(factor) > 0 ? Math.min(3, Number(factor)) : 1;
+  for (const i of clean.items) {
+    if (!i.pile) continue;
+    delete i.pile;
+    if (k === 1) continue;
+    i.cy_low = Math.min(30, Math.round(i.cy_low * k * 100) / 100);
+    i.cy_high = Math.min(30, Math.round(i.cy_high * k * 100) / 100);
+  }
+  return clean;
+}
+
 /** Middle-of-range volume of a cleaned AI answer, in cubic yards. */
 export function totalCy(clean) {
   return (clean?.items || []).reduce((t, i) => t + i.quantity * ((i.cy_low + i.cy_high) / 2), 0);
@@ -199,20 +215,23 @@ export function sanitize(raw) {
       if (!cy_low) cy_low = cy_high;
       if (cy_high < cy_low) cy_high = cy_low;
     }
-    items.push({ name: ref ? ref.name : name, list_id: ref ? ref.id : null, quantity, category, cy_low, cy_high });
+    const pile = !ref && (category === "construction_debris" || pileCy(it) > 0);
+    items.push({ name: ref ? ref.name : name, list_id: ref ? ref.id : null, quantity, category, cy_low, cy_high, ...(pile ? { pile } : {}) });
   }
   const flag = (f) => ({
     found: !!f?.found,
     items: (Array.isArray(f?.items) ? f.items : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 10),
   });
   const trailer_fraction = Math.min(5, num(raw?.trailer_fraction, 5));
-  return blendWithTrailer({
-    items,
-    hazardous: flag(raw?.hazardous),
-    demolition: flag(raw?.demolition),
-    notes: str(raw?.notes, 200),
-    trailer_fraction,
-  });
+  return calibratePiles(
+    blendWithTrailer({
+      items,
+      hazardous: flag(raw?.hazardous),
+      demolition: flag(raw?.demolition),
+      notes: str(raw?.notes, 200),
+      trailer_fraction,
+    })
+  );
 }
 
 export default async (req) => {
