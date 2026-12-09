@@ -26,6 +26,13 @@ If the AI is down, slow, or not configured, the page switches to the item list. 
 ## Environment variables (Netlify UI only, never in code)
 - `GEMINI_API_KEY` – Google AI Studio key
 - `GEMINI_MODEL` – optional, defaults to `gemini-4-hydrogen`
+- `GEMINI_THINKING` – optional, `low` / `medium` / `high` (default `medium`; use `low` if estimates time out)
+- `GEMINI_RUNS` – optional, how many times the AI looks at the photos (default 3, middle answer used)
+- `GEMINI_FALLBACK_MODEL` – optional, model tried when the main one is busy (default `gemini-3.5-flash-lite`)
+- `GMAIL_USER` – Gmail address that sends customers a copy of their booking
+- `GMAIL_APP_PASSWORD` – Google app password for that Gmail account (not the normal password). Without these two, bookings still work; the customer email is skipped.
+
+`netlify/functions/submission-created.mjs` runs automatically after each verified booking and emails the customer.
 
 ## Run tests
 ```bash
