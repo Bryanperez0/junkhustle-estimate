@@ -46,3 +46,29 @@ test("middle answer is used when the AI is asked several times", async () => {
   assert.equal(pickMiddle([run(1, 6), run(2, 9)]).n, 2);
   assert.equal(pickMiddle([run(1, 7)]).n, 1);
 });
+
+test("item sizes are averaged with the AI's trailer comparison", () => {
+  // Live wood-pile run: sections 12x6x1.5 ft (3.5-4.5) and 10x5x1.5 ft (2.5-3.5) = 7 cu yd mid.
+  // If the AI says 3/4 of the trailer (10.5 cu yd), the target is the average: 8.75.
+  const out = sanitize({
+    items: [
+      { name: "Wood pile – front", list_id: null, quantity: 1, category: "construction_debris", cy_low: 3.5, cy_high: 4.5, length_ft: 12, width_ft: 6, height_ft: 1.5 },
+      { name: "Wood pile – back", list_id: null, quantity: 1, category: "construction_debris", cy_low: 2.5, cy_high: 3.5, length_ft: 10, width_ft: 5, height_ft: 1.5 },
+    ],
+    trailer_fraction: 0.75,
+  });
+  const low = out.items.reduce((t, i) => t + i.cy_low, 0);
+  const high = out.items.reduce((t, i) => t + i.cy_high, 0);
+  assert.deepEqual([+low.toFixed(2), +high.toFixed(2)], [7.51, 10.01]); // each section rounds to 2 decimals
+});
+
+test("owner-sized items and tires are not rescaled", () => {
+  const out = sanitize({
+    items: [
+      { name: "Couch", list_id: "couch", quantity: 1, category: "household", cy_low: 2, cy_high: 4 },
+      { name: "Tire", list_id: null, quantity: 4, category: "tire", tire_type: "regular", has_rim: false, cy_low: 0.2, cy_high: 0.2 },
+    ],
+    trailer_fraction: 1,
+  });
+  assert.deepEqual(out.items.map((i) => [i.cy_low, i.cy_high]), [[2, 4], [0.2, 0.2]]);
+});
