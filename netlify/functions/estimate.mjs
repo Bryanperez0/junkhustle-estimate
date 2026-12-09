@@ -1,5 +1,7 @@
-// AI photo estimate. Serves at /.netlify/functions/estimate
-// POST { images: [base64 JPEG, ...] }  ->  { ok, items, hazardous, demolition, notes }
+// AI photo/video estimate. Serves at /.netlify/functions/estimate
+// POST { images: [base64 JPEG, ...], videoFrames: [base64 JPEG, ...] }
+//   -> { ok, items, hazardous, demolition, notes }
+// videoFrames are stills the browser took from one customer video.
 // Needs GEMINI_API_KEY (and optionally GEMINI_MODEL) set in the Netlify UI.
 // On any problem it returns { ok:false } so the page falls back to the item list.
 import { CONFIG } from "../../public/js/config.js";
@@ -10,6 +12,7 @@ const GEMINI_TIMEOUT_MS = 45000; // Netlify allows 60s; the page waits 55s
 // Gemini 3.x Flash/Flash-Lite also accept "minimal". Override with GEMINI_THINKING.
 const DEFAULT_THINKING = "low";
 const MAX_IMAGES = 4;
+const MAX_VIDEO_FRAMES = 8;
 const MAX_IMAGE_B64 = 1_400_000; // ~1 MB per photo after browser compression
 
 const env = (name) => (globalThis.Netlify?.env?.get(name) ?? process.env[name] ?? "").trim();
@@ -27,7 +30,7 @@ function buildPrompt() {
   const R = CONFIG.tires.regular;
   const S = CONFIG.tires.semi;
   return `You are the estimator for JunkHustle Junk Removal in Palm Beach County, Florida.
-Look at the customer's photos and list every item they want hauled away. Estimate how much trailer space each item takes, in cubic yards.
+Look at the customer's photos (or video frames) and list every item they want hauled away. Estimate how much trailer space each item takes, in cubic yards.
 
 Use JunkHustle's own size table. When an item matches a row, set list_id to that row's id and use those exact sizes (cy_low = low number, cy_high = high number):
 ${table}
@@ -136,19 +139,33 @@ export default async (req) => {
   const thinking = env("GEMINI_THINKING") || DEFAULT_THINKING;
   const started = Date.now();
 
-  let images;
+  const clean = (list, max) =>
+    (Array.isArray(list) ? list : [])
+      .filter((s) => typeof s === "string")
+      .map((s) => s.replace(/^data:image\/\w+;base64,/, ""))
+      .filter((s) => s.length > 100 && s.length <= MAX_IMAGE_B64 && /^[A-Za-z0-9+/=]+$/.test(s))
+      .slice(0, max);
+  let images, frames;
   try {
     const body = await req.json();
-    images = Array.isArray(body?.images) ? body.images : [];
+    images = clean(body?.images, MAX_IMAGES);
+    frames = clean(body?.videoFrames, MAX_VIDEO_FRAMES);
   } catch {
     return json({ ok: false, error: "bad_request" }, 400);
   }
-  images = images
-    .filter((s) => typeof s === "string")
-    .map((s) => s.replace(/^data:image\/\w+;base64,/, ""))
-    .filter((s) => s.length > 100 && s.length <= MAX_IMAGE_B64 && /^[A-Za-z0-9+/=]+$/.test(s))
-    .slice(0, MAX_IMAGES);
-  if (!images.length) return json({ ok: false, error: "no_images" }, 400);
+  if (!images.length && !frames.length) return json({ ok: false, error: "no_images" }, 400);
+  const jpeg = (data) => ({ inline_data: { mime_type: "image/jpeg", data } });
+  const mediaParts = [
+    ...(images.length ? [{ text: `Customer photos (${images.length}):` }, ...images.map(jpeg)] : []),
+    ...(frames.length
+      ? [
+          {
+            text: `The next ${frames.length} images are still frames from ONE video the customer took, in order, while moving around the junk. The same items show up in several frames. Count each item only once.${images.length ? " The video may also show items from the photos above; don't count those twice either." : ""}`,
+          },
+          ...frames.map(jpeg),
+        ]
+      : []),
+  ];
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
@@ -166,7 +183,7 @@ export default async (req) => {
               role: "user",
               parts: [
                 { text: buildPrompt() + (withSchema ? "" : `\n\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(SCHEMA)}`) },
-                ...images.map((data) => ({ inline_data: { mime_type: "image/jpeg", data } })),
+                ...mediaParts,
               ],
             },
           ],
@@ -197,7 +214,7 @@ export default async (req) => {
       console.error("Gemini returned non-JSON:", text.slice(0, 300));
       return json({ ok: false, error: "ai_bad_output" }, 502);
     }
-    console.log(`Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s))`);
+    console.log(`Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s), ${frames.length} video frame(s))`);
     return json({ ok: true, model, ...sanitize(parsed) });
   } catch (e) {
     const timedOut = e?.name === "AbortError";
