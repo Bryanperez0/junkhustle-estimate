@@ -22,6 +22,8 @@ export const CONFIG = {
 
   // One trailer holds this many cubic yards.
   trailerCubicYards: 14,
+  // Inside size of the trailer (from the owner): 16 x 6 ft floor, 4 ft walls = 384 cu ft.
+  trailerFeet: { length: 16, width: 6, wall: 4 },
 
   // Volume price tiers for ONE trailer. Volume is rounded UP to the next tier.
   // Includes labor, loading, hauling, and disposal.

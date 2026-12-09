@@ -36,6 +36,7 @@ function buildPrompt() {
     .join("\n");
   const R = CONFIG.tires.regular;
   const S = CONFIG.tires.semi;
+  const T = CONFIG.trailerFeet;
   return `You are the estimator for JunkHustle Junk Removal in Palm Beach County, Florida.
 Look at the customer's photos (or video frames) and list every item they want hauled away. Estimate how much trailer space each item takes, in cubic yards.
 
@@ -52,9 +53,9 @@ PILES (debris, wood, branches, bags, mixed junk) – measure, don't guess:
 3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. height_ft is the typical height across the section. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
 4. Set cy_low and cy_high for the section so your measurement (length x width x height / 27) falls inside that range. Size loose lumber and branches by the outside shape of the pile.
 5. Give your honest best estimate. Don't pad it up or down. Photos can hide depth, so look for clues (shadows, the far edge, the curb line) before deciding how deep a pile is.
-6. The first image is a REFERENCE photo of JunkHustle's own empty trailer (it is not junk to haul). Loaded up to the top of its side walls and mesh, it holds ${CONFIG.trailerCubicYards} cubic yards. Picture the crew picking up ALL of the customer's junk and throwing it into this trailer the normal way (loosely, not crushed). Set trailer_fraction to how much of the trailer it would fill: 0.25 = a quarter, 0.5 = half, 0.75 = three quarters, 1 = full, more than 1 = more than one trailer.
+6. The first image is a REFERENCE photo of JunkHustle's own empty trailer (it is not junk to haul). Inside it is ${T.length} ft long and ${T.width} ft wide with ${T.wall} ft walls. Loaded level with the top of the walls, it holds ${CONFIG.trailerCubicYards} cubic yards. Half a trailer is that floor loaded ${T.wall / 2} ft deep; three quarters is ${T.wall * 0.75} ft deep. Picture the crew picking up ALL of the customer's junk and throwing it into this trailer the normal way (loosely, not crushed). Set trailer_fraction to how much of the trailer it would fill: 0.25 = a quarter, 0.5 = half, 0.75 = three quarters, 1 = full, more than 1 = more than one trailer.
 7. Check your rows against trailer_fraction. If they disagree, look again and fix whichever one is wrong.
-For scale, JunkHustle's full trailer holds ${CONFIG.trailerCubicYards} cubic yards. A curbside pile 14 ft long, 6 ft deep, and 3 ft high is about 9 cubic yards, most of a trailer.
+For scale, JunkHustle's full trailer (${T.length} x ${T.width} ft, ${T.wall} ft walls) holds ${CONFIG.trailerCubicYards} cubic yards. A curbside pile 14 ft long, 6 ft deep, and 3 ft high is about 9 cubic yards, most of a trailer.
 For single items (a couch, a fridge), leave length_ft, width_ft, and height_ft null.
 
 Categories (exactly one per item):
