@@ -13,7 +13,8 @@ const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_TIMEOUT_MS = 25000; // Netlify cuts the request off at 30s (seen in the logs)
 // Lower thinking = faster answers. Gemini 4 models accept low/medium/high/xhigh;
 // Gemini 3.x Flash/Flash-Lite also accept "minimal". Override with GEMINI_THINKING.
-const DEFAULT_THINKING = "low";
+// "medium": low was fast but measured the same wood pile anywhere from 2 to 13 cu yd.
+const DEFAULT_THINKING = "medium";
 // How many times to ask about the same photos (override with GEMINI_RUNS, 1–5).
 const DEFAULT_RUNS = 3;
 // After the first answer comes back, wait this long for the others.
@@ -49,7 +50,7 @@ For items NOT in the table, set list_id to null and estimate cy_low and cy_high 
 
 PILES (debris, wood, branches, bags, mixed junk) – measure, don't guess:
 1. Look closely at the whole photo. Find every pile, including parts that are behind, beside, or partly hidden by other parts.
-2. Split a big or spread-out pile into sections (for example: left end, middle, right end, the part against the wall). Return one row per section, quantity 1, with a name like "Wood pile – left section". Sections must NOT overlap: every part of the pile belongs to exactly one section. Never count the same junk in two sections.
+2. Split every pile longer than about 6 ft into sections of about 4–6 ft each (for example: left end, middle, right end, the part against the wall). This is required, not optional: a 15 ft pile is at least 3 rows. Return one row per section, quantity 1, with a name like "Wood pile – left section". Sections must NOT overlap: every part of the pile belongs to exactly one section. Never count the same junk in two sections.
 3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. height_ft is the typical height across the section. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
 4. Set cy_low and cy_high for the section so your measurement (length x width x height / 27) falls inside that range. Size loose lumber and branches by the outside shape of the pile.
 5. Give your honest best estimate. Don't pad it up or down. Photos can hide depth, so look for clues (shadows, the far edge, the curb line) before deciding how deep a pile is.
@@ -257,7 +258,7 @@ export default async (req) => {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
 
-  // tuned=true: JSON schema + thinking level. tuned=false: plain JSON request,
+  // withSchema=true: JSON schema + high media resolution. false: plain JSON request,
   // used only if the model rejects one of those settings.
   const fallbackModel = env("GEMINI_FALLBACK_MODEL") || DEFAULT_FALLBACK_MODEL;
   const callGemini = (withSchema, m = model) =>
@@ -277,7 +278,10 @@ export default async (req) => {
         ],
         generationConfig: {
           responseMimeType: "application/json",
-          ...(withSchema ? { responseJsonSchema: SCHEMA, thinkingConfig: { thinkingLevel: thinking } } : {}),
+          // High media resolution: read the photos in more detail (more image tokens).
+          // The plain retry keeps the thinking level: this model's default ("high") is too slow.
+          thinkingConfig: { thinkingLevel: thinking },
+          ...(withSchema ? { responseJsonSchema: SCHEMA, mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {}),
         },
       }),
     });
