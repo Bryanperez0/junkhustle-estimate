@@ -5,8 +5,11 @@
 // Needs GEMINI_API_KEY (and optionally GEMINI_MODEL) set in the Netlify UI.
 // On any problem it returns { ok:false } so the page falls back to the item list.
 import { CONFIG } from "../../public/js/config.js";
+import { TRAILER_JPEG_B64 } from "../lib/reference-trailer.mjs";
 
 const DEFAULT_MODEL = "gemini-4-hydrogen";
+// Used for a retry when the main model says it is busy (503/429). Override with GEMINI_FALLBACK_MODEL.
+const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_TIMEOUT_MS = 25000; // Netlify cuts the request off at 30s (seen in the logs)
 // Lower thinking = faster answers. Gemini 4 models accept low/medium/high/xhigh;
 // Gemini 3.x Flash/Flash-Lite also accept "minimal". Override with GEMINI_THINKING.
@@ -33,6 +36,7 @@ function buildPrompt() {
     .join("\n");
   const R = CONFIG.tires.regular;
   const S = CONFIG.tires.semi;
+  const T = CONFIG.trailerFeet;
   return `You are the estimator for JunkHustle Junk Removal in Palm Beach County, Florida.
 Look at the customer's photos (or video frames) and list every item they want hauled away. Estimate how much trailer space each item takes, in cubic yards.
 
@@ -46,11 +50,12 @@ For items NOT in the table, set list_id to null and estimate cy_low and cy_high 
 PILES (debris, wood, branches, bags, mixed junk) – measure, don't guess:
 1. Look closely at the whole photo. Find every pile, including parts that are behind, beside, or partly hidden by other parts.
 2. Split a big or spread-out pile into sections (for example: left end, middle, right end, the part against the wall). Return one row per section, quantity 1, with a name like "Wood pile – left section". Sections must NOT overlap: every part of the pile belongs to exactly one section. Never count the same junk in two sections.
-3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. height_ft is the AVERAGE height of the section, not its tallest point; piles slope down at the edges. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
+3. For each section, estimate length_ft, width_ft (depth, front to back), and height_ft in feet. height_ft is the typical height across the section. Use things in the photo for scale: a car is about 15 ft long and 5 ft tall; a car tire is about 2 ft across; a curb is about 6 inches tall; a house door is about 7 ft tall and 3 ft wide; a 96-gallon trash cart is about 3.5 ft tall; an adult is about 5.5–6 ft tall; a road lane is about 10–12 ft wide; a full sheet of plywood or drywall is 4 ft x 8 ft; a 2x4 stud is usually 8 ft long.
 4. Set cy_low and cy_high for the section so your measurement (length x width x height / 27) falls inside that range. Size loose lumber and branches by the outside shape of the pile.
 5. Give your honest best estimate. Don't pad it up or down. Photos can hide depth, so look for clues (shadows, the far edge, the curb line) before deciding how deep a pile is.
-6. Before answering, add up every row. Ask yourself whether that total would really fill that much of a ${CONFIG.trailerCubicYards}-cubic-yard trailer. If not, fix the sections.
-For scale, JunkHustle's full trailer holds ${CONFIG.trailerCubicYards} cubic yards. A curbside pile 14 ft long, 6 ft deep, and 3 ft high is about 9 cubic yards, most of a trailer.
+6. The first image is a REFERENCE photo of JunkHustle's own empty trailer (it is not junk to haul). Inside it is ${T.length} ft long and ${T.width} ft wide with ${T.wall} ft walls. Loaded level with the top of the walls, it holds ${CONFIG.trailerCubicYards} cubic yards. Half a trailer is that floor loaded ${T.wall / 2} ft deep; three quarters is ${T.wall * 0.75} ft deep. Picture the crew picking up ALL of the customer's junk and throwing it into this trailer the normal way (loosely, not crushed). Set trailer_fraction to how much of the trailer it would fill: 0.25 = a quarter, 0.5 = half, 0.75 = three quarters, 1 = full, more than 1 = more than one trailer.
+7. Check your rows against trailer_fraction. If they disagree, look again and fix whichever one is wrong.
+For scale, JunkHustle's full trailer (${T.length} x ${T.width} ft, ${T.wall} ft walls) holds ${CONFIG.trailerCubicYards} cubic yards. A curbside pile 14 ft long, 6 ft deep, and 3 ft high is about 9 cubic yards, most of a trailer.
 For single items (a couch, a fridge), leave length_ft, width_ft, and height_ft null.
 
 Categories (exactly one per item):
@@ -68,7 +73,8 @@ Rules:
 - Ignore things that are clearly not junk (the house itself, cars, people, pets, fixed fences).
 - If you can't see any junk, return an empty items list.
 - Keep names short and plain (e.g., "Office chair", "Bag of yard waste").
-- notes: one short sentence about anything uncertain, or an empty string.`;
+- notes: one short sentence about anything uncertain, or an empty string.
+- Never list anything from the reference trailer photo.`;
 }
 
 // Standard JSON Schema (Gemini supports a subset).
@@ -106,8 +112,9 @@ const SCHEMA = {
       required: ["found", "items"],
     },
     notes: { type: "string" },
+    trailer_fraction: { type: "number" },
   },
-  required: ["items", "hazardous", "demolition", "notes"],
+  required: ["items", "hazardous", "demolition", "notes", "trailer_fraction"],
 };
 
 const num = (v, max) => {
@@ -123,6 +130,29 @@ export function pileCy(it) {
   const h = num(it?.height_ft, 12);
   if (!l || !w || !h) return 0;
   return Math.min(30, Math.round(((l * w * h) / 27) * 100) / 100);
+}
+
+/**
+ * The AI sizes the job two ways: item by item, and by comparing all of it to
+ * JunkHustle's trailer. Use the average of the two totals by scaling the items
+ * the AI sized itself (piles and unlisted items). Items from the owner's size
+ * table and tires keep their fixed sizes.
+ */
+export function blendWithTrailer(clean) {
+  const fracCy = (clean.trailer_fraction || 0) * CONFIG.trailerCubicYards;
+  const itemsCy = totalCy(clean);
+  const adjustable = clean.items.filter((i) => !i.list_id && i.category !== "tire");
+  const adjCy = totalCy({ items: adjustable });
+  if (!fracCy || !itemsCy || !adjCy) return clean;
+  const target = (itemsCy + fracCy) / 2;
+  // Only the adjustable part changes; keep the change within half to double.
+  const k = Math.max(0.5, Math.min(2, (adjCy + (target - itemsCy)) / adjCy));
+  const r = (v) => Math.round(v * k * 100) / 100;
+  for (const i of adjustable) {
+    i.cy_low = r(i.cy_low);
+    i.cy_high = r(i.cy_high);
+  }
+  return clean;
 }
 
 /** Middle-of-range volume of a cleaned AI answer, in cubic yards. */
@@ -174,7 +204,14 @@ export function sanitize(raw) {
     found: !!f?.found,
     items: (Array.isArray(f?.items) ? f.items : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 10),
   });
-  return { items, hazardous: flag(raw?.hazardous), demolition: flag(raw?.demolition), notes: str(raw?.notes, 200) };
+  const trailer_fraction = Math.min(5, num(raw?.trailer_fraction, 5));
+  return blendWithTrailer({
+    items,
+    hazardous: flag(raw?.hazardous),
+    demolition: flag(raw?.demolition),
+    notes: str(raw?.notes, 200),
+    trailer_fraction,
+  });
 }
 
 export default async (req) => {
@@ -203,6 +240,8 @@ export default async (req) => {
   if (!images.length && !frames.length) return json({ ok: false, error: "no_images" }, 400);
   const jpeg = (data) => ({ inline_data: { mime_type: "image/jpeg", data } });
   const mediaParts = [
+    { text: "REFERENCE PHOTO – JunkHustle's empty trailer (not the customer's junk):" },
+    jpeg(TRAILER_JPEG_B64),
     ...(images.length ? [{ text: `Customer photos (${images.length}):` }, ...images.map(jpeg)] : []),
     ...(frames.length
       ? [
@@ -220,8 +259,9 @@ export default async (req) => {
 
   // tuned=true: JSON schema + thinking level. tuned=false: plain JSON request,
   // used only if the model rejects one of those settings.
-  const callGemini = (withSchema) =>
-    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const fallbackModel = env("GEMINI_FALLBACK_MODEL") || DEFAULT_FALLBACK_MODEL;
+  const callGemini = (withSchema, m = model) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       signal: ctrl.signal,
@@ -246,10 +286,11 @@ export default async (req) => {
   async function runOnce(n) {
     try {
       let res = await callGemini(true);
-      if ((res.status === 503 || res.status === 429) && Date.now() - started < 8000) {
-        console.warn(`Gemini busy (${res.status}) on run ${n}, retrying once (model ${model})`);
-        await new Promise((r) => setTimeout(r, 1500));
-        res = await callGemini(true);
+      if ((res.status === 503 || res.status === 429) && Date.now() - started < 10000) {
+        // Main model busy: try the backup model once (spread the retries out a little).
+        console.warn(`Gemini busy (${res.status}) on run ${n}, retrying with ${fallbackModel}`);
+        await new Promise((r) => setTimeout(r, 400 * n));
+        res = await callGemini(true, fallbackModel);
       }
       if (res.status === 400) {
         // Some models reject a schema; try once more with the schema in the prompt instead.
@@ -305,7 +346,7 @@ export default async (req) => {
     const pick = pickMiddle(done);
     console.log(
       `Gemini OK in ${Date.now() - started} ms (model ${model}, thinking ${thinking}, ${images.length} photo(s), ${frames.length} video frame(s), ` +
-        `${done.length}/${runs} runs). Totals cu yd: ${done.map((r) => `run ${r.n} ${totalCy(r.clean).toFixed(1)}`).join(", ")}; using run ${pick.n}`
+        `${done.length}/${runs} runs). Totals cu yd (after trailer blend): ${done.map((r) => `run ${r.n} ${totalCy(r.clean).toFixed(1)} [trailer ${r.parsed?.trailer_fraction}]`).join(", ")}; using run ${pick.n}`
     );
     // What the AI saw, for tuning (item names and sizes only; nothing about the customer).
     console.log(
