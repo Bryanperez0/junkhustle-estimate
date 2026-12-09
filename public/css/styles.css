@@ -220,3 +220,5 @@ input[type=radio] { width: 20px; height: 20px; accent-color: var(--navy); }
   .windows { grid-template-columns: 1fr 1fr; }
   .sticky-bar { border-radius: var(--radius); margin: 0 0 8px; border: 1px solid var(--line); }
 }
+
+.desktop-contact { font-size: 1.15rem; text-align: center; margin: 8px 0 12px; }
