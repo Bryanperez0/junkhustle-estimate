@@ -32,7 +32,9 @@ If the AI is down, slow, or not configured, the page switches to the item list. 
 - `GMAIL_USER` – Gmail address that sends customers a copy of their booking
 - `GMAIL_APP_PASSWORD` – Google app password for that Gmail account (not the normal password). Without these two, bookings still work; the customer email is skipped.
 
-`netlify/functions/submission-created.mjs` runs automatically after each verified booking and emails the customer.
+- `OWNER_EMAIL` – optional, where new-booking alerts go (default: the business email in `config.js`)
+
+`netlify/functions/submission-created.mjs` runs automatically after each verified booking. It emails the owner a "new booking request" alert (with text/call/email buttons; replying goes to the customer) and emails the customer a copy of their request.
 
 ## Run tests
 ```bash
