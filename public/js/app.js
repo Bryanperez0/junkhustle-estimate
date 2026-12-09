@@ -693,11 +693,49 @@ function renderConfirmation() {
     .join("\n");
   // "?&body=" works on both iPhone and Android.
   $("#smsBtn").href = `sms:${B.phoneE164}?&body=${encodeURIComponent(body)}`;
+  state.bookingText = body;
+  const phone = isPhone();
+  $("#phoneActions").classList.toggle("hidden", !phone);
+  $("#desktopActions").classList.toggle("hidden", phone);
+  $("#copyStatus").textContent = "";
 
   const dep = $("#confirmDeposit");
   dep.classList.toggle("hidden", !est.depositRequired);
   dep.textContent = est.depositRequired ? `Jobs over $${CONFIG.deposit.over.toLocaleString("en-US")} require a ${CONFIG.deposit.percent}% deposit.` : "";
 }
+
+/** Phones and tablets can text and call from a link; computers usually can't. */
+function isPhone() {
+  const ua = navigator.userAgent || "";
+  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean" && navigator.userAgentData.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  // iPads report themselves as a Mac; tell them apart by the touch screen.
+  return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+}
+
+$("#copyBtn").addEventListener("click", async () => {
+  const text = state.bookingText || "";
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    // Older browsers: copy through a hidden text box.
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+  }
+  $("#copyStatus").textContent = ok ? "Copied. Paste it into a text or email to us if you'd like." : "Couldn't copy. Your booking was still sent to us.";
+});
 
 $("#startOver").addEventListener("click", () => {
   state.items = freshItems();

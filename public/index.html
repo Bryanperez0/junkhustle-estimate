@@ -261,11 +261,19 @@
         <h2 id="s5h">Thank you. Your pickup request is in.</h2>
         <p>We'll text you to confirm an exact 1-hour arrival window.</p>
         <div id="confirmSummary"></div>
-        <div class="confirm-actions">
-          <a class="btn btn-primary btn-block" id="smsBtn" href="sms:+15618308800">Text us your booking</a>
+        <p class="small muted">Your booking has already been sent to us. You don't need to do anything else. Want to reach us now?</p>
+        <!-- Phones: open the texting app / dialer. -->
+        <div class="confirm-actions" id="phoneActions">
+          <a class="btn btn-primary btn-block" id="smsBtn" href="sms:+15618308800">Text us your booking (optional)</a>
           <a class="btn btn-ghost btn-block" href="tel:+15618308800">Call us: (561) 830-8800</a>
+          <p class="small muted">The text button opens your phone's texting app with your booking details filled in. Just hit send.</p>
         </div>
-        <p class="small muted">"Text us your booking" opens your own texting app with your booking details filled in. Just hit send.</p>
+        <!-- Computers can't send texts, so show the number and a copy button instead. -->
+        <div class="confirm-actions hidden" id="desktopActions">
+          <p class="desktop-contact">Call or text <strong>(561) 830-8800</strong></p>
+          <button type="button" class="btn btn-ghost btn-block" id="copyBtn">Copy my booking details</button>
+          <p class="small muted" id="copyStatus" role="status" aria-live="polite"></p>
+        </div>
         <p class="pay"><strong>Payment:</strong> cash, card, or Zelle.</p>
         <p id="confirmDeposit" class="alert alert-warn hidden"></p>
         <button type="button" class="btn btn-ghost btn-block" id="startOver">Start a new estimate</button>

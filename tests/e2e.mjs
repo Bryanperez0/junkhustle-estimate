@@ -18,8 +18,8 @@ const PNG = Buffer.from(
 
 const browser = await chromium.launch();
 const results = [];
-async function run(name, fn) {
-  const ctx = await browser.newContext({ ...devices["iPhone 13"] });
+async function run(name, fn, contextOptions = { ...devices["iPhone 13"] }) {
+  const ctx = await browser.newContext(contextOptions);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -98,6 +98,8 @@ await run("Manual items -> price -> booking -> confirmation", async (page) => {
   assert.match(b.get("estimate_summary"), /Estimate: \$175 – \$250/);
   const sms = await page.getAttribute("#smsBtn", "href");
   assert.ok(sms.startsWith("sms:+15618308800?&body="));
+  assert.equal(await page.isVisible("#smsBtn"), true, "phone shows the text button");
+  assert.equal(await page.isVisible("#copyBtn"), false);
   assert.match(decodeURIComponent(sms), /Couch \/ sofa/);
   await shot(page, "6-confirmation");
 });
@@ -232,6 +234,32 @@ for (const [file, mimeType] of [["walkaround.webm", "video/webm"], ["walkaround.
     assert.ok(JSON.stringify(sent).length < 1_500_000, "small upload");
   });
 }
+
+// G. Computer: no texting app, so show the number and a copy button
+await run(
+  "Desktop confirmation shows copy button, not text link",
+  async (page) => {
+    await page.goto(BASE);
+    await page.click("#tabItems");
+    await page.click("[data-kind=item][data-id=couch][data-delta='1']");
+    await page.click("#toStep2");
+    await details(page);
+    await page.click("#toStep3");
+    await page.click("#toStep4");
+    await book(page, {});
+    assert.equal(await page.isVisible("#smsBtn"), false, "no sms link on a computer");
+    assert.equal(await page.isVisible("#copyBtn"), true);
+    assert.match(await page.textContent("#desktopActions"), /\(561\) 830-8800/);
+    await page.click("#copyBtn");
+    await page.waitForFunction(() => document.querySelector("#copyStatus").textContent.length > 0);
+    assert.match(await page.textContent("#copyStatus"), /Copied/);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(copied, /Couch \/ sofa/);
+    assert.match(copied, /Estimate: \$175 – \$250/);
+    await shot(page, "11-desktop-confirmation");
+  },
+  { viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] }
+);
 
 await browser.close();
 for (const r of results) console.log(r.join("  "));
